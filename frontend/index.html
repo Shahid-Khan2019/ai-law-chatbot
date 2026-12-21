@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qanoon AI — Pakistani Law Assistant</title>
+<meta name="description" content="AI assistant for Pakistani law with cited sources.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><div class="grid"></div></div>
+
+<div class="app">
+  <header class="top glass">
+    <div class="brand">
+      <div class="logo">⚖</div>
+      <div><h1>Qanoon <em>AI</em></h1><p>Pakistani Law Assistant</p></div>
+    </div>
+    <div class="header-note"><span class="header-note-icon">✦</span><span>Grounded in Pakistani legal texts</span></div>
+    <div class="actions">
+      <span class="status" id="status"><i></i><b>Ready</b></span>
+      <button id="clearBtn" class="ghost">New chat</button>
+    </div>
+  </header>
+
+  <main id="chat" class="chat">
+    <section id="hero" class="hero">
+      <div class="hero-kicker"><span></span> LEGAL RESEARCH, MADE CLEAR <span></span></div>
+      <div class="seal">⚖</div>
+      <h2>Ask anything about <span>Pakistani law</span></h2>
+      <p>Answers come from the actual legal texts, with the exact source shown for every claim.</p>
+      <div class="chips" id="chips"></div>
+      <div class="trust-row" aria-label="Assistant features">
+        <div class="trust-item"><span class="trust-icon">§</span><span><b>Source-led</b><small>Answers cite the law</small></span></div>
+        <span class="trust-divider" aria-hidden="true"></span>
+        <div class="trust-item"><span class="trust-icon">⌕</span><span><b>Built for clarity</b><small>Sections made easier to find</small></span></div>
+        <span class="trust-divider" aria-hidden="true"></span>
+        <div class="trust-item"><span class="trust-icon">◉</span><span><b>Ask naturally</b><small>English or Roman Urdu</small></span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="composer glass">
+    <form id="form" autocomplete="off">
+      <textarea id="input" rows="1" maxlength="1500" placeholder="Ask a legal question… e.g. What is the punishment for theft?"></textarea>
+      <button id="send" type="submit" aria-label="Send">➤</button>
+    </form>
+    <div class="composer-meta"><p class="note">Legal information only, not legal advice. Verify with a qualified lawyer.</p><span class="key-hint">ENTER <i>to send</i> <span>·</span> SHIFT + ENTER <i>for a new line</i></span></div>
+  </footer>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="sheet glass">
+    <button id="closeModal" class="x" aria-label="Close">✕</button>
+    <h3 id="mTitle"></h3><span id="mPage"></span>
+    <p id="mText"></p>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
