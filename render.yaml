@@ -2,15 +2,21 @@ services:
   - type: web
     name: ai-law-chatbot-api
     runtime: python
-    plan: free
+    plan: starter
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
+    disk:
+      name: law-search-index
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.12
       - key: GOOGLE_API_KEY
         sync: false
+      - key: INDEX_DIR
+        value: /var/data/index
       - key: ALLOWED_ORIGINS
         value: "*"

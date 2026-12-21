@@ -13,7 +13,7 @@ Legal information assistant for Pakistani law. The FastAPI backend uses Gemini a
 
 ### Render API
 
-The root `render.yaml` defines the backend Blueprint. In Render, create a Blueprint from this repository and provide `GOOGLE_API_KEY` as a secret. The health endpoint is `/health`.
+The root `render.yaml` defines the backend Blueprint. In Render, create a Blueprint from this repository and provide `GOOGLE_API_KEY` as a secret. This uses a paid Starter web service plus a 1 GB persistent disk; review the current Render pricing before confirming. The health endpoint is `/health`.
 
 After the Cloudflare Pages URL is known, change the Render `ALLOWED_ORIGINS` environment variable from `*` to that exact origin (for example, `https://your-project.pages.dev`).
 
@@ -23,4 +23,4 @@ Connect this GitHub repository as a Pages project with the root directory `front
 
 ### Required search index
 
-The generated `backend/index/` and source PDFs are intentionally excluded from Git. The backend needs `chunks.json`, `index.faiss`, and `index.pkl` to answer questions; `/chat` returns 503 until those artifacts are available on the Render service. For persistent hosting, attach storage to Render and set `INDEX_DIR` to its mounted path. Transfer the locally generated index artifacts there using a private method; do not publish legal-source files or derived text publicly unless you have confirmed the right to redistribute them.
+The generated `backend/index/` and source PDFs are intentionally excluded from Git. The backend needs `chunks.json`, `index.faiss`, and `index.pkl` to answer questions; `/chat` returns 503 until those artifacts are available on the Render service. The Blueprint mounts private persistent storage at `/var/data/index`. After the first deploy, create that directory in the Render Shell and transfer those three local index files using Render's documented SFTP/SCP connection details (`scp -s`). Do not publish legal-source files or derived text publicly unless you have confirmed the right to redistribute them. The 1 GB disk preserves the index across deploys and restarts.
