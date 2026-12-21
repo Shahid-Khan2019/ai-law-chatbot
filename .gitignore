@@ -3,5 +3,4 @@
 __pycache__/
 *.pyc
 backend/data/*.pdf
-backend/index/
 frontend/dist/

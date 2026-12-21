@@ -3,6 +3,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import config
+import threading
 import traceback
 
 app = FastAPI(title="AI Law Chatbot (Pakistan)")
@@ -10,14 +11,33 @@ app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS,
                    allow_methods=["*"], allow_headers=["*"])
 
 _rag = None
+_rag_lock = threading.Lock()
 
 
 def get_rag():
     global _rag
-    if _rag is None:
-        from rag import LawRAG
-        _rag = LawRAG()
+    with _rag_lock:
+        if _rag is None:
+            from rag import LawRAG
+            _rag = LawRAG()
     return _rag
+
+
+def _index_present():
+    return all((config.INDEX_DIR / n).is_file() for n in ("chunks.json", "index.faiss", "index.pkl"))
+
+
+@app.on_event("startup")
+def warm_up():
+    # Load the model + index in the background so the port opens immediately
+    # but the first question does not pay the loading cost.
+    def _load():
+        try:
+            if _index_present():
+                get_rag()
+        except Exception:
+            traceback.print_exc()
+    threading.Thread(target=_load, daemon=True).start()
 
 
 class Msg(BaseModel):

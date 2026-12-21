@@ -11,7 +11,7 @@ Legal information assistant for Pakistani law. The FastAPI backend uses Gemini a
 
 ## Deploy
 
-### Render API
+### Render API (free web service)
 
 The root `render.yaml` defines the backend Blueprint. In Render, create a Blueprint from this repository and provide `GOOGLE_API_KEY` as a secret. This uses a paid Starter web service plus a 1 GB persistent disk; review the current Render pricing before confirming. The health endpoint is `/health`.
 
@@ -27,4 +27,4 @@ Connect this GitHub repository as a Pages project with the root directory `front
 
 ### Required search index
 
-The generated `backend/index/` and source PDFs are intentionally excluded from Git. The backend needs `chunks.json`, `index.faiss`, and `index.pkl` to answer questions; `/chat` returns 503 until those artifacts are available on the Render service. The Blueprint mounts private persistent storage at `/var/data/index`. After the first deploy, create that directory in the Render Shell and securely transfer those three local index files using Render's documented SFTP/SCP connection details (`scp -s`). Do not publish legal-source files or derived text publicly unless you have confirmed the right to redistribute them. The 1 GB disk preserves the index across deploys and restarts.
+The backend needs `backend/index/` (`chunks.json`, `index.faiss`, `index.pkl`) to answer questions. Build it locally with `python ingest.py` and commit it (this repo is private; keep it private, since the index contains law text). The source PDFs stay out of Git. `/health` reports `index_ready`.
