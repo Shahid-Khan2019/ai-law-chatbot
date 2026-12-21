@@ -17,10 +17,14 @@ The root `render.yaml` defines the backend Blueprint. In Render, create a Bluepr
 
 After the Cloudflare Pages URL is known, change the Render `ALLOWED_ORIGINS` environment variable from `*` to that exact origin (for example, `https://your-project.pages.dev`).
 
-### Cloudflare Pages frontend
+### Cloudflare Workers frontend (Wrangler)
+
+This repository includes `wrangler.jsonc` for deploying the `frontend/` directory as static assets. Set the production Render API URL in `frontend/config.js`, then deploy from the repository root with `npx wrangler deploy`.
+
+### Alternative: Cloudflare Pages frontend
 
 Connect this GitHub repository as a Pages project with the root directory `frontend`, build command `node build.mjs`, and output directory `dist`. Set the Pages build environment variable `BACKEND_API_URL` to the Render service URL (for example, `https://ai-law-chatbot-api.onrender.com`). The build writes that URL into the generated `config.js`; the checked-in `config.js` continues to point local development to `localhost`.
 
 ### Required search index
 
-The generated `backend/index/` and source PDFs are intentionally excluded from Git. The backend needs `chunks.json`, `index.faiss`, and `index.pkl` to answer questions; `/chat` returns 503 until those artifacts are available on the Render service. The Blueprint mounts private persistent storage at `/var/data/index`. After the first deploy, create that directory in the Render Shell and transfer those three local index files using Render's documented SFTP/SCP connection details (`scp -s`). Do not publish legal-source files or derived text publicly unless you have confirmed the right to redistribute them. The 1 GB disk preserves the index across deploys and restarts.
+The generated `backend/index/` and source PDFs are intentionally excluded from Git. The backend needs `chunks.json`, `index.faiss`, and `index.pkl` to answer questions; `/chat` returns 503 until those artifacts are available on the Render service. The Blueprint mounts private persistent storage at `/var/data/index`. After the first deploy, create that directory in the Render Shell and securely transfer those three local index files using Render's documented SFTP/SCP connection details (`scp -s`). Do not publish legal-source files or derived text publicly unless you have confirmed the right to redistribute them. The 1 GB disk preserves the index across deploys and restarts.

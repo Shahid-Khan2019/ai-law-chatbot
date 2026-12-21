@@ -74,6 +74,8 @@ async function ask(q) {
   addMsg("user", esc(q));
   const bubble = addMsg("bot", `<div class="typing"><i></i><i></i><i></i></div>`);
   try {
+    if (window.API_CONFIG_ERROR) throw new Error(window.API_CONFIG_ERROR);
+    if (!window.API_URL) throw new Error("Backend URL is not configured for this deployment.");
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 60000);
     const res = await fetch(window.API_URL + "/chat", {

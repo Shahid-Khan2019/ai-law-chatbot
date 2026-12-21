@@ -32,13 +32,29 @@ class ChatIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    required_index_files = ("chunks.json", "index.faiss", "index.pkl")
+    missing_index_files = [
+        name for name in required_index_files
+        if not (config.INDEX_DIR / name).is_file()
+    ]
+    return {"status": "ok", "index_ready": not missing_index_files,
+            "missing_index_files": missing_index_files}
 
 
 @app.post("/chat")
 def chat(body: ChatIn):
-    if not (config.INDEX_DIR / "chunks.json").exists():
-        raise HTTPException(503, "Index not built yet. Run python ingest.py first.")
+    required_index_files = ("chunks.json", "index.faiss", "index.pkl")
+    missing_index_files = [
+        name for name in required_index_files
+        if not (config.INDEX_DIR / name).is_file()
+    ]
+    if missing_index_files:
+        missing = ", ".join(missing_index_files)
+        raise HTTPException(
+            503,
+            f"Search index is not installed on the server. Missing: {missing}. "
+            "Upload the index files to the configured INDEX_DIR.",
+        )
     try:
         return get_rag().answer(body.question, [m.model_dump() for m in body.history])
     except Exception as e:

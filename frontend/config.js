@@ -1,4 +1,4 @@
-// Put your live backend address here after deploying (no trailing slash).
+// Cloudflare serves this file as a static asset; set the deployed Render API URL here.
 window.API_URL = (location.hostname === "localhost" || location.hostname === "127.0.0.1")
   ? "http://localhost:8000"
-  : "https://YOUR-BACKEND-URL";
+  : "https://ai-law-chatbot-fiuo.onrender.com";
