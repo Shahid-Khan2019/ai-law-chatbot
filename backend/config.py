@@ -6,7 +6,7 @@ BASE = Path(__file__).parent
 load_dotenv(BASE / ".env")
 
 DATA_DIR = BASE / "data"
-INDEX_DIR = BASE / "index"
+INDEX_DIR = Path(os.getenv("INDEX_DIR", str(BASE / "index")))
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
