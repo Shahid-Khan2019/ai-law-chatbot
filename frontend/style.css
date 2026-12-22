@@ -132,3 +132,45 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--gold2);outli
 @media(max-width:700px){.app{padding:10px;gap:10px}.header-note{display:none}.trust-row{gap:12px;padding:12px 14px}.trust-item{gap:7px}.trust-icon{width:30px;height:30px}.trust-item small{font-size:9px}.composer-meta{justify-content:center}.composer-meta .note{text-align:center}.key-hint{display:none}}
 @media(max-width:480px){.trust-row{width:100%;justify-content:space-around;gap:7px;padding:11px 8px}.trust-divider{height:23px}.trust-icon{display:none}.trust-item small{white-space:normal;max-width:92px;line-height:1.35}.hero-kicker{font-size:9px;letter-spacing:1.8px}.top{padding:11px 13px}.actions{gap:9px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* ===== Chat history sidebar ===== */
+.layout{display:flex;height:100dvh;max-width:1360px;margin:0 auto}
+.layout .app{flex:1 1 0;min-width:0;max-width:980px;margin:0 auto;width:100%}
+.sidebar{flex:none;width:272px;margin:18px 0 18px 18px;border-radius:20px;display:flex;flex-direction:column;padding:14px 10px 10px;border-color:rgba(222,207,160,.15);background:linear-gradient(160deg,rgba(20,29,44,.92),rgba(11,18,30,.92))}
+.sb-head{display:flex;gap:8px;align-items:center;padding:0 4px}
+.new-chat{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 14px;border-radius:12px;border:1px solid rgba(212,175,55,.45);background:linear-gradient(135deg,rgba(244,215,122,.16),rgba(212,175,55,.08));color:var(--gold2);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:.2s}
+.new-chat:hover{background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1a1300;box-shadow:0 6px 22px rgba(212,175,55,.3)}
+.icon-btn{width:38px;height:38px;flex:none;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--text);font-size:16px;cursor:pointer;transition:.2s}
+.icon-btn:hover{border-color:var(--gold);color:var(--gold)}
+.sb-close{display:none}
+.top .icon-btn{margin-right:12px}
+.sb-title{margin:18px 10px 8px;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:#7f8aa5;font-weight:600}
+.chat-list{flex:1;overflow-y:auto;padding:0 2px}
+.chat-list::-webkit-scrollbar{width:5px}.chat-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:5px}
+.group-label{margin:14px 10px 6px;font-size:10.5px;color:#6d7893;font-weight:600}
+.chat-item{position:relative;display:flex;align-items:center;border-radius:10px;border:1px solid transparent;transition:.15s}
+.chat-item:hover{background:rgba(255,255,255,.05)}
+.chat-item.active{background:rgba(212,175,55,.11);border-color:rgba(212,175,55,.3)}
+.ci-main{flex:1;min-width:0;text-align:left;padding:10px 10px;background:none;border:0;color:#d5dbec;font:inherit;font-size:13.5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-item.active .ci-main{color:var(--gold2)}
+.ci-act{display:none;flex:none;width:28px;height:28px;margin-right:2px;border-radius:8px;border:0;background:none;color:#8d98b5;font-size:13px;cursor:pointer}
+.ci-act:hover{background:rgba(255,255,255,.1);color:#fff}
+.ci-act.del:hover{color:#ff7b7b}
+.chat-item:hover .ci-act,.chat-item:focus-within .ci-act,.chat-item.active .ci-act{display:block}
+.chat-item:hover .ci-main,.chat-item.active .ci-main{padding-right:2px}
+.empty-list{margin:10px;font-size:12.5px;line-height:1.6;color:#7f8aa5}
+.sb-foot{margin:8px 10px 2px;font-size:10.5px;line-height:1.5;color:#68738d}
+.sb-overlay{display:none}
+.note-wake{display:block;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.status.wait i{background:var(--gold);box-shadow:0 0 10px var(--gold);animation:pulse 1s infinite}
+@media(min-width:901px){.layout.collapsed .sidebar{display:none}#clearBtn{display:none}}
+@media(max-width:900px){
+  .layout{max-width:none}
+  .sidebar{position:fixed;z-index:30;top:0;bottom:0;left:0;margin:0;width:min(310px,86vw);border-radius:0 20px 20px 0;transform:translateX(-105%);transition:transform .25s ease;background:rgba(12,19,32,.985)}
+  .layout.open .sidebar{transform:none}
+  .layout.open .sb-overlay{display:block;position:fixed;inset:0;z-index:25;background:rgba(3,6,16,.62);backdrop-filter:blur(3px)}
+  .sb-close{display:block}
+  .ci-act{display:block}
+}
+@media(max-width:480px){.top .icon-btn{margin-right:8px}}

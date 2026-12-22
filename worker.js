@@ -19,4 +19,11 @@ export default {
 
     return env.ASSETS.fetch(request);
   },
+
+  // Keeps the free Render backend awake so visitors don't wait for a cold start.
+  // Schedule is set in wrangler.jsonc (daytime hours only, to save Render's free hours).
+  async scheduled(event, env, ctx) {
+    const apiUrl = (env.BACKEND_API_URL || "").trim().replace(/\/$/, "");
+    if (apiUrl) ctx.waitUntil(fetch(apiUrl + "/health").catch(() => {}));
+  },
 };

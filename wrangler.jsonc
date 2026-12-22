@@ -5,6 +5,7 @@
   "vars": {
     "BACKEND_API_URL": "https://ai-law-chatbot-fiuo.onrender.com"
   },
+  "triggers": { "crons": ["*/10 3-17 * * *"] },
   "assets": {
     "directory": "./frontend",
     "binding": "ASSETS",

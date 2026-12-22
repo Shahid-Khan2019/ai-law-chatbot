@@ -27,6 +27,11 @@ Follow-up: {question}
 Standalone question:"""
 
 
+# Follow-ups that need rewriting usually are short or refer back ("it", "that", "iska"...).
+FOLLOWUP = re.compile(r"\b(it|its|this|that|these|those|they|them|he|she|his|her|above|same|more|also|else|"
+                      r"previous|earlier|why|aur|iska|iski|uska|uski|woh|wo|yeh|ye)\b", re.I)
+
+
 def tok(text: str):
     text = re.sub(r"[-'’‘\u00ad]", "", text.lower())
     return re.findall(r"\w+", text)
@@ -51,6 +56,9 @@ class LawRAG:
 
     def standalone(self, question, history):
         if not history:
+            return question
+        # Skip the extra Gemini round-trip when the question already stands on its own.
+        if len(question.split()) >= 6 and not FOLLOWUP.search(question):
             return question
         try:
             out = self.llm.invoke(REWRITE.format(history=self._fmt_history(history), question=question))
@@ -89,7 +97,13 @@ class LawRAG:
         ranked = sorted(fused.values(), key=lambda x: x["s"], reverse=True)
         return ranked[:config.TOP_K_FINAL]
 
-    def answer(self, question, history):
+    @staticmethod
+    def _text(content):
+        return content if isinstance(content, str) else "".join(
+            p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
+
+    def prepare(self, question, history):
+        """Rewrite follow-ups, retrieve sources, and build the model messages."""
         q = self.standalone(question, history)
         docs = self.retrieve(q)
         context = "\n\n".join(f"[{i+1}] ({d['source']}, page {d['page']})\n{d['text']}" for i, d in enumerate(docs))
@@ -97,9 +111,17 @@ class LawRAG:
         for m in history[-6:]:
             messages.append(("human" if m["role"] == "user" else "ai", m["content"][:1500]))
         messages.append(("human", question))
-        out = self.llm.invoke(messages)
-        text = out.content if isinstance(out.content, str) else "".join(
-            p.get("text", "") if isinstance(p, dict) else str(p) for p in out.content)
         sources = [{"id": i + 1, "source": d["source"], "page": d["page"], "text": d["text"][:1500]}
                    for i, d in enumerate(docs)]
-        return {"answer": text.strip(), "sources": sources, "standalone_question": q}
+        return q, messages, sources
+
+    def stream(self, messages):
+        for chunk in self.llm.stream(messages):
+            t = self._text(chunk.content)
+            if t:
+                yield t
+
+    def answer(self, question, history):
+        q, messages, sources = self.prepare(question, history)
+        out = self.llm.invoke(messages)
+        return {"answer": self._text(out.content).strip(), "sources": sources, "standalone_question": q}

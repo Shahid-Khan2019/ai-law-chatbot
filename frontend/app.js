@@ -1,5 +1,6 @@
 const $ = s => document.querySelector(s);
-const chat = $("#chat"), input = $("#input"), form = $("#form"), sendBtn = $("#send"), statusEl = $("#status");
+const chatEl = $("#chat"), input = $("#input"), form = $("#form"), sendBtn = $("#send"), statusEl = $("#status");
+const layout = $("#layout"), listEl = $("#chatList");
 const SUGGESTIONS = [
   "What is the punishment for theft?",
   "What is qatl-i-amd?",
@@ -7,11 +8,90 @@ const SUGGESTIONS = [
   "Is there a right to a fair trial?",
   "What is the difference between murder and culpable homicide?"
 ];
-let history = JSON.parse(localStorage.getItem("qanoon_history") || "[]");
+const STORE_KEY = "qanoon_chats_v2";
+const HERO_HTML = $("#hero").outerHTML;
+
 let busy = false;
+let store = loadStore();
 
-const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+/* ---------- storage ---------- */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const titleOf = q => { const t = q.replace(/\s+/g, " ").trim(); return t.length > 44 ? t.slice(0, 44).trimEnd() + "…" : t; };
 
+function loadStore() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && Array.isArray(s.chats)) return { chats: s.chats, activeId: null };
+  } catch {}
+  const chats = [];
+  try { // carry over the single chat saved by the previous version
+    const old = JSON.parse(localStorage.getItem("qanoon_history") || "[]");
+    if (old.length) chats.push({ id: uid(), title: titleOf(old[0].content), updated: Date.now(),
+      messages: old.map(m => ({ role: m.role, content: m.content })) });
+  } catch {}
+  return { chats, activeId: null };
+}
+
+function saveStore() {
+  store.chats = store.chats.slice(0, 60);
+  for (let i = 0; i < 8; i++) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ chats: store.chats })); return; }
+    catch { if (store.chats.length <= 1) return; store.chats.pop(); } // storage full: drop the oldest chat
+  }
+}
+
+const activeChat = () => store.chats.find(c => c.id === store.activeId) || null;
+
+/* ---------- sidebar ---------- */
+function bucket(ts) {
+  const d = new Date(ts), n = new Date();
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 864e5);
+  return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : diff < 8 ? "Previous 7 days" : "Older";
+}
+
+function renderList() {
+  if (!store.chats.length) {
+    listEl.innerHTML = `<p class="empty-list">No chats yet. Ask a question and it will appear here.</p>`;
+    return;
+  }
+  const chats = [...store.chats].sort((a, b) => b.updated - a.updated);
+  let html = "", last = "";
+  for (const c of chats) {
+    const b = bucket(c.updated);
+    if (b !== last) { html += `<div class="group-label">${b}</div>`; last = b; }
+    html += `<div class="chat-item${c.id === store.activeId ? " active" : ""}" data-id="${c.id}">
+      <button class="ci-main" type="button" title="${esc(c.title)}">${esc(c.title)}</button>
+      <button class="ci-act ren" type="button" aria-label="Rename chat" title="Rename">✎</button>
+      <button class="ci-act del" type="button" aria-label="Delete chat" title="Delete">🗑</button></div>`;
+  }
+  listEl.innerHTML = html;
+}
+
+listEl.addEventListener("click", e => {
+  const item = e.target.closest(".chat-item"); if (!item) return;
+  const chat = store.chats.find(c => c.id === item.dataset.id); if (!chat) return;
+  if (e.target.closest(".ren")) {
+    const name = prompt("Rename chat", chat.title);
+    if (name && name.trim()) { chat.title = name.trim().slice(0, 80); saveStore(); renderList(); }
+  } else if (e.target.closest(".del")) {
+    if (!confirm(`Delete "${chat.title}"?`)) return;
+    store.chats = store.chats.filter(c => c.id !== chat.id);
+    saveStore();
+    if (store.activeId === chat.id) newChat(); else renderList();
+  } else {
+    openChat(chat.id);
+  }
+});
+
+const isMobile = () => matchMedia("(max-width:900px)").matches;
+const closeDrawer = () => layout.classList.remove("open");
+$("#menuBtn").onclick = () => isMobile() ? layout.classList.toggle("open") : layout.classList.toggle("collapsed");
+$("#closeSidebar").onclick = closeDrawer;
+$("#sbOverlay").onclick = closeDrawer;
+
+/* ---------- rendering ---------- */
 function md(text, sources) {
   let t = esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   t = t.replace(/\[(\d+)\]/g, (m, n) => sources && sources[n-1] ? `<span class="cite" data-i="${n-1}">${n}</span>` : m);
@@ -25,7 +105,8 @@ function md(text, sources) {
   return out.join("");
 }
 
-function scroll() { chat.scrollTop = chat.scrollHeight; }
+const nearBottom = () => chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 140;
+const scrollDown = () => chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "auto" });
 function setStatus(kind, label) { statusEl.className = "status " + kind; statusEl.querySelector("b").textContent = label; }
 
 function addMsg(role, html) {
@@ -33,7 +114,7 @@ function addMsg(role, html) {
   const el = document.createElement("div");
   el.className = `msg ${role === "user" ? "user" : "bot"}`;
   el.innerHTML = `<div class="av">${role === "user" ? "👤" : "⚖"}</div><div class="bubble">${html}</div>`;
-  chat.appendChild(el); scroll();
+  chatEl.appendChild(el); scrollDown();
   return el.querySelector(".bubble");
 }
 
@@ -45,7 +126,10 @@ function attachSources(bubble, sources) {
     `<button class="card" data-i="${i}"><b>[${s.id}] ${esc(s.source)}</b><span>Page ${s.page} · ${esc(s.text)}</span></button>`).join("")}</div>`;
   bubble.appendChild(box);
   bubble.querySelectorAll(".card,.cite").forEach(b => b.onclick = () => openModal(sources[+b.dataset.i]));
-  scroll();
+}
+
+function wireCites(bubble, sources) {
+  bubble.querySelectorAll(".cite").forEach(b => b.onclick = () => openModal(sources[+b.dataset.i]));
 }
 
 function openModal(s) {
@@ -54,66 +138,161 @@ function openModal(s) {
 }
 $("#closeModal").onclick = () => $("#modal").hidden = true;
 $("#modal").onclick = e => { if (e.target.id === "modal") $("#modal").hidden = true; };
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("#modal").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#modal").hidden = true; closeDrawer(); } });
 
-// word-by-word reveal of the answer
-async function reveal(bubble, text, sources) {
-  const words = text.split(/(\s+)/); let shown = "";
-  bubble.classList.add("cursor");
-  for (let i = 0; i < words.length; i++) {
-    shown += words[i];
-    if (i % 3 === 0 || i === words.length - 1) { bubble.innerHTML = md(shown, null); scroll(); await new Promise(r => setTimeout(r, 14)); }
-  }
-  bubble.classList.remove("cursor");
-  bubble.innerHTML = md(text, sources);
-}
-
-async function ask(q) {
-  if (busy || !q.trim()) return;
-  busy = true; sendBtn.disabled = true; setStatus("busy", "Researching…");
-  addMsg("user", esc(q));
-  const bubble = addMsg("bot", `<div class="typing"><i></i><i></i><i></i></div>`);
-  try {
-    if (window.API_CONFIG_ERROR) throw new Error(window.API_CONFIG_ERROR);
-    if (!window.API_URL) throw new Error("Backend URL is not configured for this deployment.");
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
-    const res = await fetch(window.API_URL + "/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: q, history: history.slice(-8) }),
-      signal: controller.signal
-    });
-    clearTimeout(timeoutId);
-    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || "Server error"); }
-    const data = await res.json();
-    await reveal(bubble, data.answer, data.sources);
-    attachSources(bubble, data.sources);
-    history.push({ role: "user", content: q }, { role: "assistant", content: data.answer });
-    localStorage.setItem("qanoon_history", JSON.stringify(history.slice(-20)));
-    setStatus("", "Ready");
-  } catch (e) {
-    const message = e.name === "AbortError"
-      ? "The response took too long. Please try again."
-      : (e.message === "Failed to fetch"
-        ? "Can't reach the server. Make sure the backend is running, then try again."
-        : e.message);
-    bubble.innerHTML = `<p>⚠️ ${esc(message)}</p>`;
-    setStatus("err", "Error");
-  }
-  busy = false; sendBtn.disabled = false; input.focus();
-}
-
-function renderHero() {
+function showHero() {
+  chatEl.innerHTML = HERO_HTML;
   $("#chips").innerHTML = SUGGESTIONS.map(s => `<button class="chip">${esc(s)}</button>`).join("");
   document.querySelectorAll(".chip").forEach(c => c.onclick = () => ask(c.textContent));
 }
-renderHero();
+
+function renderChat() {
+  const chat = activeChat();
+  if (!chat || !chat.messages.length) { showHero(); return; }
+  chatEl.innerHTML = "";
+  for (const m of chat.messages) {
+    if (m.role === "user") addMsg("user", esc(m.content));
+    else { const b = addMsg("bot", md(m.content, m.sources)); attachSources(b, m.sources); wireCites(b, m.sources || []); }
+  }
+  scrollDown();
+}
+
+function openChat(id) {
+  if (busy && id !== store.activeId) return; // let the running answer finish first
+  store.activeId = id; renderList(); renderChat(); closeDrawer(); input.focus();
+}
+
+function newChat() {
+  if (busy) return;
+  store.activeId = null; renderList(); showHero(); closeDrawer(); setStatus("", "Ready"); input.focus();
+}
+$("#newChatBtn").onclick = newChat;
+$("#clearBtn").onclick = newChat;
+
+/* ---------- asking ---------- */
+function errorMessage(e) {
+  if (e.name === "AbortError") return "The response took too long. Please try again.";
+  if (e instanceof TypeError || e.message === "Failed to fetch")
+    return "Can't reach the server. It may be waking up, so wait a moment and try again.";
+  return e.message || "Something went wrong.";
+}
+
+async function ask(q) {
+  q = (q || "").trim();
+  if (busy || !q) return;
+  let chat = activeChat();
+  if (!chat) {
+    chat = { id: uid(), title: titleOf(q), updated: Date.now(), messages: [] };
+    store.chats.unshift(chat); store.activeId = chat.id;
+    chatEl.innerHTML = "";
+  }
+  const prior = chat.messages.slice(-8).map(m => ({ role: m.role, content: m.content }));
+  chat.messages.push({ role: "user", content: q }); chat.updated = Date.now();
+  saveStore(); renderList();
+
+  busy = true; sendBtn.disabled = true; setStatus("busy", "Researching…");
+  addMsg("user", esc(q));
+  const bubble = addMsg("bot", `<div class="typing"><i></i><i></i><i></i></div>`);
+
+  let answer = "", sources = null, gotAny = false, failed = null;
+  const controller = new AbortController();
+  let timer;
+  const arm = ms => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), ms); };
+  let slowNote = setTimeout(() => {
+    if (!answer) bubble.innerHTML = `<div class="typing"><i></i><i></i><i></i></div><span class="note-wake">The free server is waking up. The first answer after a quiet period can take a minute or two…</span>`;
+  }, 6000);
+
+  let raf = false;
+  const draw = () => {
+    if (raf) return; raf = true;
+    requestAnimationFrame(() => {
+      raf = false;
+      const stick = nearBottom();
+      bubble.classList.add("cursor");
+      bubble.innerHTML = md(answer, sources);
+      if (stick) scrollDown();
+    });
+  };
+
+  try {
+    if (window.API_CONFIG_ERROR) throw new Error(window.API_CONFIG_ERROR);
+    if (!window.API_URL) throw new Error("Backend URL is not configured for this deployment.");
+    arm(180000); // generous until the first byte: a sleeping free server needs time to wake
+    const res = await fetch(window.API_URL + "/chat/stream", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q, history: prior }), signal: controller.signal
+    });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || "Server error"); }
+
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "", finished = false;
+    const handle = ev => {
+      gotAny = true;
+      if (ev.type === "status") {
+        if (!answer) { clearTimeout(slowNote); bubble.innerHTML = `<div class="typing"><i></i><i></i><i></i></div><span class="note-wake">${esc(ev.message)}</span>`; }
+      } else if (ev.type === "sources") { sources = ev.sources; }
+      else if (ev.type === "token") { answer += ev.text; draw(); }
+      else if (ev.type === "error") { throw new Error(ev.message); }
+      else if (ev.type === "done") { finished = true; }
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      arm(90000); // once data flows, allow up to 90s of silence
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (line) handle(JSON.parse(line));
+      }
+    }
+    if (!finished && !answer) throw new Error("The connection closed before an answer arrived. Please try again.");
+  } catch (e) {
+    failed = e;
+  } finally {
+    clearTimeout(timer); clearTimeout(slowNote);
+  }
+
+  bubble.classList.remove("cursor");
+  if (answer) {
+    bubble.innerHTML = md(answer, sources);
+    attachSources(bubble, sources); wireCites(bubble, sources || []);
+    if (failed) bubble.insertAdjacentHTML("beforeend", `<p>⚠️ ${esc(errorMessage(failed))}</p>`);
+    chat.messages.push({ role: "assistant", content: answer, sources: sources || [] });
+    chat.updated = Date.now();
+  } else {
+    bubble.innerHTML = `<p>⚠️ ${esc(errorMessage(failed || new Error("No answer received.")))}</p>`;
+    chat.messages.pop(); // drop the unanswered question so retrying doesn't duplicate it
+    if (!chat.messages.length) { store.chats = store.chats.filter(c => c !== chat); store.activeId = null; }
+  }
+  saveStore(); renderList();
+  setStatus(failed ? "err" : "", failed ? "Error" : "Ready");
+  busy = false; sendBtn.disabled = false; input.focus();
+}
 
 form.onsubmit = e => { e.preventDefault(); const q = input.value; input.value = ""; input.style.height = "auto"; ask(q); };
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; });
-$("#clearBtn").onclick = () => {
-  history = []; localStorage.removeItem("qanoon_history");
-  chat.innerHTML = `<section id="hero" class="hero"><div class="seal">⚖</div><h2>Ask anything about <span>Pakistani law</span></h2><p>Answers come from the actual legal texts, with the exact source shown for every claim.</p><div class="chips" id="chips"></div></section>`;
-  renderHero(); setStatus("", "Ready");
-};
+
+/* ---------- wake the backend as soon as the page opens ---------- */
+async function warmUp() {
+  if (!window.API_URL) return;
+  setStatus("wait", "Connecting…");
+  const started = Date.now();
+  while (Date.now() - started < 240000) {
+    try {
+      const r = await fetch(window.API_URL + "/health", { cache: "no-store" });
+      if (r.ok) {
+        const h = await r.json();
+        if (h.rag_ready || h.index_ready === false) break;
+        if (!busy) setStatus("wait", "Warming up…");
+      }
+    } catch {}
+    await new Promise(r => setTimeout(r, 4000));
+  }
+  if (!busy) setStatus("", "Ready");
+}
+
+renderList();
+showHero();
+warmUp();

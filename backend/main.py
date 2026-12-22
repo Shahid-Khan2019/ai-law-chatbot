@@ -1,9 +1,12 @@
 from typing import List, Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 import config
+import json
 import threading
+import time
 import traceback
 
 app = FastAPI(title="AI Law Chatbot (Pakistan)")
@@ -58,31 +61,77 @@ def health():
         if not (config.INDEX_DIR / name).is_file()
     ]
     return {"status": "ok", "index_ready": not missing_index_files,
-            "missing_index_files": missing_index_files}
+            "missing_index_files": missing_index_files, "rag_ready": _rag is not None}
+
+
+def _friendly(e: Exception):
+    message = str(e)
+    lowered = message.lower()
+    if "429" in message or "quota" in lowered or "resource_exhausted" in lowered:
+        return 429, "The free AI quota is used up for now. Please try again in a minute."
+    if "timeout" in lowered or "timed out" in lowered:
+        return 504, "The AI response timed out. Please try again."
+    return 500, f"Something went wrong: {message[:200]}"
+
+
+def _missing_index():
+    return [n for n in ("chunks.json", "index.faiss", "index.pkl") if not (config.INDEX_DIR / n).is_file()]
+
+
+def _event(obj) -> bytes:
+    return (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+@app.post("/chat/stream")
+def chat_stream(body: ChatIn):
+    missing = _missing_index()
+    if missing:
+        raise HTTPException(503, "Search index is not installed on the server. Missing: " + ", ".join(missing))
+    history = [m.model_dump() for m in body.history]
+
+    def gen():
+        t0 = time.perf_counter()
+        try:
+            if _rag is None:
+                yield _event({"type": "status", "message": "Waking up the legal database. This only happens after a quiet period."})
+            rag = get_rag()
+            t1 = time.perf_counter()
+            q, messages, sources = rag.prepare(body.question, history)
+            t2 = time.perf_counter()
+            yield _event({"type": "sources", "sources": sources, "standalone_question": q})
+            sent = 0
+            first = None
+            for piece in rag.stream(messages):
+                if first is None:
+                    first = time.perf_counter()
+                sent += 1
+                yield _event({"type": "token", "text": piece})
+            if not sent:
+                yield _event({"type": "error", "message": "The AI returned no answer for this question. Please rephrase it and try again."})
+                return
+            yield _event({"type": "done"})
+            print(f"[timing] load={t1-t0:.1f}s retrieve+rewrite={t2-t1:.1f}s "
+                  f"first_token={(first or t2)-t2:.1f}s total={time.perf_counter()-t0:.1f}s", flush=True)
+        except Exception as e:
+            traceback.print_exc()
+            yield _event({"type": "error", "message": _friendly(e)[1]})
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/chat")
 def chat(body: ChatIn):
-    required_index_files = ("chunks.json", "index.faiss", "index.pkl")
-    missing_index_files = [
-        name for name in required_index_files
-        if not (config.INDEX_DIR / name).is_file()
-    ]
-    if missing_index_files:
-        missing = ", ".join(missing_index_files)
+    missing = _missing_index()
+    if missing:
         raise HTTPException(
             503,
-            f"Search index is not installed on the server. Missing: {missing}. "
+            f"Search index is not installed on the server. Missing: {', '.join(missing)}. "
             "Upload the index files to the configured INDEX_DIR.",
         )
     try:
         return get_rag().answer(body.question, [m.model_dump() for m in body.history])
     except Exception as e:
         traceback.print_exc()
-        message = str(e)
-        lowered = message.lower()
-        if "429" in message or "quota" in lowered or "resource_exhausted" in lowered:
-            raise HTTPException(429, "The free AI quota is used up for now. Please try again in a minute.")
-        if "timeout" in lowered or "timed out" in lowered:
-            raise HTTPException(504, "The AI response timed out. Please try again.")
-        raise HTTPException(500, f"Something went wrong: {message[:200]}")
+        status, msg = _friendly(e)
+        raise HTTPException(status, msg)
