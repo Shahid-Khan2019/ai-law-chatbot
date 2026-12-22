@@ -9,6 +9,10 @@ const SUGGESTIONS = [
   "What is the difference between murder and culpable homicide?"
 ];
 const STORE_KEY = "qanoon_chats_v2";
+// config.js (served by the Cloudflare Worker) normally sets window.API_URL. If that file ever fails to
+// load or is stale, fall back to the known backend so the chat still works.
+const FALLBACK_API = "https://ai-law-chatbot-fiuo.onrender.com";
+const apiUrl = () => (window.API_URL || (["localhost", "127.0.0.1"].includes(location.hostname) ? "http://localhost:8000" : FALLBACK_API)).replace(/\/$/, "");
 const HERO_HTML = $("#hero").outerHTML;
 
 let busy = false;
@@ -216,9 +220,8 @@ async function ask(q) {
 
   try {
     if (window.API_CONFIG_ERROR) throw new Error(window.API_CONFIG_ERROR);
-    if (!window.API_URL) throw new Error("Backend URL is not configured for this deployment.");
     arm(180000); // generous until the first byte: a sleeping free server needs time to wake
-    const res = await fetch(window.API_URL + "/chat/stream", {
+    const res = await fetch(apiUrl() + "/chat/stream", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: q, history: prior }), signal: controller.signal
     });
@@ -276,12 +279,11 @@ input.addEventListener("input", () => { input.style.height = "auto"; input.style
 
 /* ---------- wake the backend as soon as the page opens ---------- */
 async function warmUp() {
-  if (!window.API_URL) return;
   setStatus("wait", "Connecting…");
   const started = Date.now();
   while (Date.now() - started < 240000) {
     try {
-      const r = await fetch(window.API_URL + "/health", { cache: "no-store" });
+      const r = await fetch(apiUrl() + "/health", { cache: "no-store" });
       if (r.ok) {
         const h = await r.json();
         if (h.rag_ready || h.index_ready === false) break;
