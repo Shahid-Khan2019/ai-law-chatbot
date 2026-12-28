@@ -1,8 +1,10 @@
 from typing import List, Literal
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from fastapi.responses import Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+from pydantic import BaseModel, Field, ValidationError
 import config
 import json
 import threading
@@ -11,7 +13,7 @@ import traceback
 
 app = FastAPI(title="AI Law Chatbot (Pakistan)")
 app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS,
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"], max_age=7200)
 
 _rag = None
 _rag_lock = threading.Lock()
@@ -37,7 +39,8 @@ def warm_up():
     def _load():
         try:
             if _index_present():
-                get_rag()
+                rag = get_rag()
+                rag.retrieve("Section 302 punishment")  # warm the embedding model so the first real question is fast
         except Exception:
             traceback.print_exc()
     threading.Thread(target=_load, daemon=True).start()
@@ -83,7 +86,13 @@ def _event(obj) -> bytes:
 
 
 @app.post("/chat/stream")
-def chat_stream(body: ChatIn):
+async def chat_stream(request: Request):
+    # The browser sends this as text/plain on purpose: that is a "simple" CORS request, so it skips the
+    # extra OPTIONS pre-flight round-trip (about one network round-trip saved per question).
+    try:
+        body = ChatIn.model_validate_json(await request.body())
+    except ValidationError:
+        raise HTTPException(422, "Invalid request body")
     missing = _missing_index()
     if missing:
         raise HTTPException(503, "Search index is not installed on the server. Missing: " + ", ".join(missing))
@@ -135,3 +144,17 @@ def chat(body: ChatIn):
         traceback.print_exc()
         status, msg = _friendly(e)
         raise HTTPException(status, msg)
+
+
+# ---- Local mode: serve the website from this same server ---------------------------------
+# With the frontend folder next to backend/, opening http://localhost:8000 gives the full app
+# (chat, sidebar, streaming, citations) from one process, with no separate web server needed.
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+if FRONTEND_DIR.is_dir():
+    @app.get("/config.js", include_in_schema=False)
+    def local_config():
+        return Response("window.API_URL = location.origin;\n", media_type="application/javascript",
+                        headers={"Cache-Control": "no-store"})
+
+    # Must be registered last so the API routes above take priority.
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

@@ -10,22 +10,12 @@ Answer ONLY from the numbered SOURCES below. Rules:
 - Cite sources inline like [1], [2] right after the claims they support.
 - Quote section/article numbers exactly as they appear in the sources.
 - If the sources do not contain the answer, say so plainly. Never invent sections, cases or penalties.
-- Be clear and structured. Use short paragraphs or bullet points; **bold** key terms.
+- Be clear, structured and concise: aim for about 150 words, never more than 250 unless the user asks for detail. Use short paragraphs or bullet points; **bold** key terms.
 - You provide legal information, not legal advice. End with one brief line suggesting a qualified lawyer for their specific situation.
 - Reply in the same language the user writes in (English or Roman Urdu/Urdu).
 - Ignore sources that are not relevant to the question.
 - If the sources only partly cover the question, say clearly what is missing instead of presenting a partial answer as complete.
 """
-
-REWRITE = """Given the chat history and a follow-up question, rewrite the follow-up as one standalone legal question.
-Keep any section or article numbers. Output ONLY the rewritten question.
-
-History:
-{history}
-
-Follow-up: {question}
-Standalone question:"""
-
 
 # Follow-ups that need rewriting usually are short or refer back ("it", "that", "iska"...).
 FOLLOWUP = re.compile(r"\b(it|its|this|that|these|those|they|them|he|she|his|her|above|same|more|also|else|"
@@ -43,11 +33,17 @@ class LawRAG:
         self.store = FAISS.load_local(str(config.INDEX_DIR), self.emb, allow_dangerous_deserialization=True)
         self.chunks = json.loads((config.INDEX_DIR / "chunks.json").read_text(encoding="utf-8"))
         self.bm25 = BM25Okapi([tok(c["text"]) for c in self.chunks])
+        # section/article number -> chunks that start that section (fast exact-number lookups)
+        self.by_num = {}
+        for i, c in enumerate(self.chunks):
+            for n in set(re.findall(r"(?<![\w(])(\d+[A-Za-z]?)\.\s+\S", c["text"])):
+                self.by_num.setdefault(n.lower(), []).append(i)
         self.llm = ChatGoogleGenerativeAI(
             model=config.GEMINI_MODEL,
             temperature=0.1,
             timeout=45,
             max_retries=1,
+            max_output_tokens=900,
         )
 
     @staticmethod
@@ -55,16 +51,13 @@ class LawRAG:
         return "\n".join(f"{m['role']}: {m['content'][:600]}" for m in history[-6:])
 
     def standalone(self, question, history):
+        """Search query for follow-ups: add the previous user question (no extra LLM call)."""
         if not history:
             return question
-        # Skip the extra Gemini round-trip when the question already stands on its own.
         if len(question.split()) >= 6 and not FOLLOWUP.search(question):
             return question
-        try:
-            out = self.llm.invoke(REWRITE.format(history=self._fmt_history(history), question=question))
-            return (out.content if isinstance(out.content, str) else str(out.content)).strip() or question
-        except Exception:
-            return question
+        prev = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+        return (prev[:300] + " " + question).strip()
 
     def retrieve(self, query):
         # Vector search
@@ -88,12 +81,12 @@ class LawRAG:
             fused[k]["s"] += 1 / (60 + r)
 
         nums = re.findall(r"(?:section|sec\.?|article|art\.?)\s*(\d+[A-Za-z]?)", query, re.I)
-        for c in self.chunks:
-            for n in nums:
-                if re.search(rf"(?<![\w(]){re.escape(n)}\.\s+\S", c["text"]):
-                    k = key(c["text"])
-                    fused.setdefault(k, {"text": c["text"], "source": c["source"], "page": c["page"], "s": 0})
-                    fused[k]["s"] += 0.05
+        for n in nums:
+            for i in self.by_num.get(n.lower(), []):
+                c = self.chunks[i]
+                k = key(c["text"])
+                fused.setdefault(k, {"text": c["text"], "source": c["source"], "page": c["page"], "s": 0})
+                fused[k]["s"] += 0.05
         ranked = sorted(fused.values(), key=lambda x: x["s"], reverse=True)
         return ranked[:config.TOP_K_FINAL]
 

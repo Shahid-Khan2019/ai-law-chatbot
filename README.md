@@ -4,10 +4,11 @@ Legal information assistant for Pakistani law. The FastAPI backend uses Gemini a
 
 ## Run locally
 
-1. Put the source PDFs in `backend/data/`.
-2. Set `GOOGLE_API_KEY` in `backend/.env`.
-3. From `backend/`, install `requirements.txt`, run `python ingest.py`, then start the API with `uvicorn main:app --reload --port 8000`.
-4. Serve `frontend/` locally (for example, `python -m http.server 8080`) and open `http://localhost:8080`.
+Windows: double-click **`run_local.bat`** in the project folder. The first run creates the Python environment, installs the packages, asks for your Gemini key (saved in `backend\.env`), builds the search index if it is missing, then opens **http://localhost:8000**. Keep the window open while you chat; press Ctrl+C to stop.
+
+macOS / Linux: `./run_local.sh`.
+
+The one server on port 8000 serves both the website and the API, so every feature works locally: streamed answers, citations, source pop-ups and the saved-chats sidebar. Put the law PDFs in `backend/data` (only needed if the index has to be rebuilt with `python ingest.py`).
 
 ## Deploy
 

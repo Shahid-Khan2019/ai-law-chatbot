@@ -206,11 +206,12 @@ async function ask(q) {
     if (!answer) bubble.innerHTML = `<div class="typing"><i></i><i></i><i></i></div><span class="note-wake">The free server is waking up. The first answer after a quiet period can take a minute or two…</span>`;
   }, 6000);
 
-  let raf = false;
+  let raf = 0, sealed = false;
   const draw = () => {
-    if (raf) return; raf = true;
-    requestAnimationFrame(() => {
-      raf = false;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (sealed) return; // the final render has already happened
       const stick = nearBottom();
       bubble.classList.add("cursor");
       bubble.innerHTML = md(answer, sources);
@@ -222,7 +223,7 @@ async function ask(q) {
     if (window.API_CONFIG_ERROR) throw new Error(window.API_CONFIG_ERROR);
     arm(180000); // generous until the first byte: a sleeping free server needs time to wake
     const res = await fetch(apiUrl() + "/chat/stream", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
       body: JSON.stringify({ question: q, history: prior }), signal: controller.signal
     });
     if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || "Server error"); }
@@ -256,6 +257,7 @@ async function ask(q) {
     clearTimeout(timer); clearTimeout(slowNote);
   }
 
+  sealed = true; if (raf) cancelAnimationFrame(raf);
   bubble.classList.remove("cursor");
   if (answer) {
     bubble.innerHTML = md(answer, sources);
