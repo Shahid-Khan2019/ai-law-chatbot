@@ -28,4 +28,8 @@ Connect this GitHub repository as a Pages project with the root directory `front
 
 ### Required search index
 
-The backend needs `backend/index/` (`chunks.json`, `index.faiss`, `index.pkl`) to answer questions. Build it locally with `python ingest.py` and commit it (this repo is private; keep it private, since the index contains law text). The source PDFs stay out of Git. `/health` reports `index_ready`.
+The backend needs `backend/index/` (`chunks.json`, `index.faiss`, `index.pkl`) to answer questions. Build it locally with `python ingest.py` and commit it. The index contains text from public Pakistani statutes; the source PDFs themselves stay out of Git (add your own to `backend/data`). `/health` reports `index_ready`.
+
+## Disclaimer
+
+Qanoon AI provides legal information, not legal advice. Answers can be incomplete or wrong: check anything important against the source text and a qualified lawyer.
