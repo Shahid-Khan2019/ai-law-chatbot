@@ -30,6 +30,14 @@ Connect this GitHub repository as a Pages project with the root directory `front
 
 The backend needs `backend/index/` (`chunks.json`, `index.faiss`, `index.pkl`) to answer questions. Build it locally with `python ingest.py` and commit it. The index contains text from public Pakistani statutes; the source PDFs themselves stay out of Git (add your own to `backend/data`). `/health` reports `index_ready`.
 
+## Public deployment limits
+
+To protect the shared Gemini quota, the hosted API allows 30 questions per visitor per hour and 400 per hour overall (set `RATE_LIMIT_PER_HOUR` / `RATE_LIMIT_GLOBAL_PER_HOUR`; `0` turns a limit off). Running locally is never limited. Bring your own free Gemini key from Google AI Studio.
+
+## License
+
+MIT, see `LICENSE`.
+
 ## Disclaimer
 
 Qanoon AI provides legal information, not legal advice. Answers can be incomplete or wrong: check anything important against the source text and a qualified lawyer.

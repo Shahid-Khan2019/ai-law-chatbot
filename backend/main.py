@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from pydantic import BaseModel, Field, ValidationError
 import config
+import collections
 import json
 import threading
 import time
@@ -44,6 +45,51 @@ def warm_up():
         except Exception:
             traceback.print_exc()
     threading.Thread(target=_load, daemon=True).start()
+
+
+# ---- Rate limiting (protects the shared Gemini quota on the public site) -------------------
+_hits = collections.defaultdict(collections.deque)
+_global_hits = collections.deque()
+_rl_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    # Behind Render's proxy the last X-Forwarded-For entry is the address the proxy actually saw.
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        return xff.split(",")[-1].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def check_rate_limit(request: Request):
+    ip = _client_ip(request)
+    if ip in ("127.0.0.1", "::1", "localhost"):
+        return  # running on your own PC: no limits
+    per_ip, per_all = config.RATE_LIMIT_PER_HOUR, config.RATE_LIMIT_GLOBAL_PER_HOUR
+    if not per_ip and not per_all:
+        return
+    now = time.time()
+    cutoff = now - 3600
+    with _rl_lock:
+        while _global_hits and _global_hits[0] < cutoff:
+            _global_hits.popleft()
+        mine = _hits[ip]
+        while mine and mine[0] < cutoff:
+            mine.popleft()
+        if per_ip and len(mine) >= per_ip:
+            wait = int(mine[0] + 3600 - now) + 1
+            raise HTTPException(
+                429, f"You've reached the limit of {per_ip} questions per hour. "
+                     f"Please try again in about {max(1, wait // 60)} minute(s).",
+                headers={"Retry-After": str(wait)})
+        if per_all and len(_global_hits) >= per_all:
+            raise HTTPException(429, "The service is very busy right now. Please try again in a few minutes.",
+                                headers={"Retry-After": "300"})
+        mine.append(now)
+        _global_hits.append(now)
+        if len(_hits) > 5000:  # forget visitors with no recent activity
+            for k in [k for k, v in _hits.items() if not v]:
+                del _hits[k]
 
 
 class Msg(BaseModel):
@@ -93,6 +139,7 @@ async def chat_stream(request: Request):
         body = ChatIn.model_validate_json(await request.body())
     except ValidationError:
         raise HTTPException(422, "Invalid request body")
+    check_rate_limit(request)
     missing = _missing_index()
     if missing:
         raise HTTPException(503, "Search index is not installed on the server. Missing: " + ", ".join(missing))
@@ -130,7 +177,8 @@ async def chat_stream(request: Request):
 
 
 @app.post("/chat")
-def chat(body: ChatIn):
+def chat(body: ChatIn, request: Request):
+    check_rate_limit(request)
     missing = _missing_index()
     if missing:
         raise HTTPException(

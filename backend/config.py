@@ -17,3 +17,7 @@ EMBED_BATCH = 256          # chunks per embedding request group
 EMBED_PAUSE = 0          # seconds between groups (keeps under free per-minute limit)
 TOP_K_FINAL = 10
 TOP_K_EACH = 15
+
+# Abuse protection for the public deployment (0 disables a limit). Never applied to localhost.
+RATE_LIMIT_PER_HOUR = int(os.getenv("RATE_LIMIT_PER_HOUR", "30"))               # questions per visitor per hour
+RATE_LIMIT_GLOBAL_PER_HOUR = int(os.getenv("RATE_LIMIT_GLOBAL_PER_HOUR", "400"))  # questions for everyone per hour
